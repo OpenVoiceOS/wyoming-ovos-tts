@@ -3,18 +3,19 @@ import argparse
 import asyncio
 import io
 import logging
+import os
 import signal
+import sys
 import time
 import wave
-from functools import partial
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional, TextIO
 
 from ovos_config import Configuration
 from ovos_plugin_manager.templates.tts import TTS
 from ovos_plugin_manager.tts import OVOSTTSFactory
 from sentence_stream import SentenceBoundaryDetector
-from wyoming.audio import wav_to_chunks
+from wyoming.audio import AudioStop, wav_to_chunks
 from wyoming.error import Error
 from wyoming.event import Event
 from wyoming.info import Attribution, Describe, Info, TtsProgram, TtsVoice
@@ -28,11 +29,22 @@ from wyoming.tts import (
 )
 
 from wyoming_ovos_tts.version import __version__
+from wyoming_ovos_tts.voices import Voice, list_voices, select_voice
 
 _LOGGER = logging.getLogger()
 _DIR = Path(__file__).parent
 
 _SAMPLES_PER_CHUNK = 1024
+
+
+def _reserve_stdout() -> TextIO:
+    """Return stdout, and point file descriptor 1 at stderr.
+
+    The OVOS logger and some plugins print to stdout, where ``stdio://`` sends its events.
+    """
+    events = os.fdopen(os.dup(1), "w")
+    os.dup2(2, 1)
+    return events
 
 
 async def main() -> None:
@@ -56,11 +68,17 @@ async def main() -> None:
                         format=args.log_format)
     _LOGGER.debug(args)
 
+    stdout = sys.stdout
+    events = _reserve_stdout() if args.uri.startswith("stdio:") else stdout
+
     cfg = Configuration().get("tts", {}).get(args.plugin_name, {})
     lang = cfg.get("lang") or Configuration().get("lang")
     tts = OVOSTTSFactory.create({"module": args.plugin_name,
                                  args.plugin_name: cfg})
-    languages = list(tts.available_languages or [lang])
+    if tts.audio_ext.lstrip(".") != "wav":
+        sys.exit(f"{args.plugin_name} writes {tts.audio_ext} files. "
+                 "Wyoming carries raw audio: use a plugin that writes wav files.")
+    voices = list_voices(args.plugin_name, tts, cfg, lang)
 
     supports_streaming = not args.no_streaming
 
@@ -78,16 +96,17 @@ async def main() -> None:
                 supports_synthesize_streaming=supports_streaming,
                 voices=[
                     TtsVoice(
-                        name=args.plugin_name,
-                        description=f"OVOS TTS Plugin: {args.plugin_name}",
+                        name=voice.name,
+                        description=voice.description,
                         attribution=Attribution(
                             name="OpenVoiceOS",
                             url="https://github.com/OpenVoiceOS/ovos-plugin-manager",
                         ),
                         installed=True,
                         version=__version__,
-                        languages=languages,
+                        languages=[voice.language],
                     )
+                    for voice in voices
                 ],
             )
         ],
@@ -101,10 +120,16 @@ async def main() -> None:
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, lambda: asyncio.ensure_future(server.stop()))
 
+    tts_lock = asyncio.Lock()
+
+    def make_handler(reader, writer) -> OVOSTTSEventHandler:
+        sys.stdout = stdout
+        return OVOSTTSEventHandler(wyoming_info, args, tts, tts_lock, voices, reader, writer)
+
+    # wyoming opens sys.stdout for stdio:// before it makes the handler
+    sys.stdout = events
     try:
-        await server.run(
-            partial(OVOSTTSEventHandler, wyoming_info, args, tts)
-        )
+        await server.run(make_handler)
     except (KeyboardInterrupt, asyncio.CancelledError):
         pass
 
@@ -117,6 +142,9 @@ class OVOSTTSEventHandler(AsyncEventHandler):
 
     Supports both non-streaming (Synthesize) and streaming
     (SynthesizeStart/SynthesizeChunk/SynthesizeStop) protocols.
+
+    The blocking plugin call runs in a thread. All connections share the
+    plugin and its lock: two calls with the same text write the same cache file.
     """
 
     def __init__(
@@ -124,6 +152,8 @@ class OVOSTTSEventHandler(AsyncEventHandler):
             wyoming_info: Info,
             cli_args: argparse.Namespace,
             plugin: TTS,
+            tts_lock: asyncio.Lock,
+            voices: List[Voice],
             *args,
             **kwargs,
     ) -> None:
@@ -132,11 +162,19 @@ class OVOSTTSEventHandler(AsyncEventHandler):
         self.wyoming_info_event = wyoming_info.event()
         self.client_id = str(time.monotonic_ns())
         self.tts = plugin
+        self.tts_lock = tts_lock
+        self.voices = voices
+        self.voice = voices[0]
         self.is_streaming: Optional[bool] = None
         self._sbd = SentenceBoundaryDetector()
         self._samples_per_chunk = cli_args.samples_per_chunk
 
         _LOGGER.debug("Client connected: %s", self.client_id)
+
+    def _synthesize(self, text: str) -> bytes:
+        """Run the plugin and return its WAV file; blocking."""
+        audio, _ = self.tts.synth(text, **self.voice.synth_kwargs)
+        return Path(audio.path).read_bytes()
 
     async def _synthesize_and_send(self, text: str) -> bool:
         """Synthesize text and stream audio chunks back to client.
@@ -147,9 +185,8 @@ class OVOSTTSEventHandler(AsyncEventHandler):
         of a streaming request can continue.
         """
         try:
-            audio_path, _ = await asyncio.to_thread(self.tts.synth, text)
-            with open(str(audio_path.path), "rb") as audio_file:
-                wav_bytes = audio_file.read()
+            async with self.tts_lock:
+                wav_bytes = await asyncio.to_thread(self._synthesize, text)
             _LOGGER.debug("Got %s byte(s) of WAV data", len(wav_bytes))
             with io.BytesIO(wav_bytes) as wav_io:
                 wav_file: wave.Wave_read = wave.open(wav_io, "rb")
@@ -180,8 +217,16 @@ class OVOSTTSEventHandler(AsyncEventHandler):
             if Synthesize.is_type(event.type) and not self.is_streaming:
                 synth = Synthesize.from_event(event)
                 _LOGGER.debug(synth)
-                if synth.text:
+                self.voice = select_voice(self.voices, synth.voice)
+                if synth.text.strip():
                     await self._synthesize_and_send(synth.text)
+                else:
+                    # Home Assistant waits for the end of the audio
+                    await self.write_event(AudioStop().event())
+                return True
+
+            if self.cli_args.no_streaming:
+                # a streaming client also sends the whole text in a Synthesize event
                 return True
 
             # -- Streaming path -----------------------------------------------
@@ -189,6 +234,7 @@ class OVOSTTSEventHandler(AsyncEventHandler):
             if SynthesizeStart.is_type(event.type):
                 self.is_streaming = True
                 self._sbd = SentenceBoundaryDetector()
+                self.voice = select_voice(self.voices, SynthesizeStart.from_event(event).voice)
                 _LOGGER.debug("Streaming started")
                 return True
 
@@ -212,6 +258,7 @@ class OVOSTTSEventHandler(AsyncEventHandler):
             return True
 
         except Exception as err:
+            _LOGGER.exception("TTS handler error")
             await self.write_event(
                 Error(text=str(err), code=err.__class__.__name__).event()
             )

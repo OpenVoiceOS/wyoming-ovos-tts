@@ -1,5 +1,6 @@
 """Tests for the Wyoming Describe/Info exchange."""
 
+import asyncio
 from asyncio import StreamReader, StreamWriter
 from unittest.mock import MagicMock
 
@@ -7,6 +8,7 @@ import pytest
 from wyoming.info import Attribution, Describe, Info, TtsProgram, TtsVoice
 
 from wyoming_ovos_tts.__main__ import OVOSTTSEventHandler
+from wyoming_ovos_tts.voices import Voice
 
 
 def _streams():
@@ -23,6 +25,7 @@ async def test_describe_roundtrip() -> None:
 
     class MockArgs:
         samples_per_chunk = 1024
+        no_streaming = False
 
     attr = Attribution(name="test", url="https://example.com")
     handler = OVOSTTSEventHandler(
@@ -50,6 +53,8 @@ async def test_describe_roundtrip() -> None:
         ),
         cli_args=MockArgs(),
         plugin=fake_plugin,
+        tts_lock=asyncio.Lock(),
+        voices=[Voice("test", "test", "en-US")],
         reader=reader,
         writer=writer,
     )

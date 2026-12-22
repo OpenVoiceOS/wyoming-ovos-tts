@@ -29,8 +29,8 @@ disable it and force the one-shot path. See [protocol](protocol.md) for details.
 
 ## Notes
 
-- Run one bridge process per TTS plugin/port if you want to offer several voices
-  or engines.
+- Run one bridge process per TTS plugin/port if you want to offer several
+  engines.
 - The plugin produces a WAV. The bridge re-chunks it into `AudioChunk`s of
   `--samples-per-chunk` samples.
 

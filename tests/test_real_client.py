@@ -8,6 +8,7 @@ import json
 import subprocess
 import sys
 
+import pytest
 from wyoming.audio import AudioChunk
 from wyoming.client import AsyncTcpClient
 from wyoming.info import Describe, Info
@@ -64,7 +65,7 @@ async def test_request_without_a_voice_uses_the_configured_one(start_server):
 async def test_voice_of_the_request_reaches_the_plugin(start_server):
     port = start_server("--plugin-name", "fake-tts", config=CONFIG)
     assert await synthesize(port, "a", SynthesizeVoice(name="en-US/ryan")) == "[a|en-US|ryan|1]"
-    assert await synthesize(port, "b", SynthesizeVoice(name="en-GB/amy")) == "[b|en-gb-scotland|amy|1]"
+    assert await synthesize(port, "b", SynthesizeVoice(name="en-gb-scotland/amy")) == "[b|en-gb-scotland|amy|1]"
     assert await synthesize(port, "c", SynthesizeVoice(name="pt-PT")) == "[c|pt-PT|default|1]"
 
 
@@ -72,7 +73,7 @@ async def test_language_of_the_request_selects_a_voice(start_server):
     port = start_server("--plugin-name", "fake-tts", config=CONFIG)
     assert await synthesize(port, "a", SynthesizeVoice(language="pt-pt")) == "[a|pt-PT|default|1]"
     assert await synthesize(port, "b", SynthesizeVoice(language="pt")) == "[b|pt-PT|default|1]"
-    assert await synthesize(port, "c", SynthesizeVoice(language="en-GB")) == "[c|en-gb-scotland|amy|1]"
+    assert await synthesize(port, "c", SynthesizeVoice(language="en-GB")) == "[c|en-gb|amy|1]"
     # the configured voice wins in its own language
     assert await synthesize(port, "d", SynthesizeVoice(language="en")) == "[d|None|default|1]"
 
@@ -120,14 +121,42 @@ async def test_plugin_never_runs_twice_at_once(start_server):
     assert results == [f"[{text}|None|default|1]" for text in texts]
 
 
-async def test_info_offers_each_voice_in_its_language(start_server):
-    port = start_server("--plugin-name", "fake-tts", config=CONFIG)
+@pytest.mark.parametrize("names", [("plain-tts", "en-US"), ("en-US", "plain-tts")])
+async def test_configured_language_has_its_own_cache(start_server, names):
+    config = {"lang": "en-US", "tts": {"plain-tts": {"lang": "pt-PT"}}}
+    port = start_server("--plugin-name", "plain-tts", config=config)
+    audio = {name: await synthesize(port, "hello", SynthesizeVoice(name=name)) for name in names}
+    assert audio == {"plain-tts": "[hello|pt-PT|default|1]", "en-US": "[hello|en-US|default|1]"}
+
+
+async def test_voice_of_a_language_is_not_the_configured_one(start_server):
+    config = {"lang": "en-US", "tts": {"plain-tts": {"voice": "ryan"}}}
+    port = start_server("--plugin-name", "plain-tts", config=config)
+    assert await synthesize(port, "a", SynthesizeVoice(name="pt-PT")) == "[a|pt-PT|default|1]"
+    assert await synthesize(port, "a") == "[a|en-US|ryan|1]"
+
+
+@pytest.mark.parametrize("plugin,names", [
+    ("fixed-tts", ["fixed-tts"]),
+    ("lang-only-tts", ["lang-only-tts", "en-GB", "pt-PT"]),
+])
+async def test_info_offers_only_what_the_plugin_accepts(start_server, plugin, names):
+    port = start_server("--plugin-name", plugin, config=CONFIG)
+    assert [voice.name for voice in await offered_voices(port)] == names
+
+
+async def offered_voices(port):
     async with AsyncTcpClient("127.0.0.1", port, read_timeout=20) as client:
         await client.write_event(Describe().event())
-        info = Info.from_event(await client.read_event())
-    assert [(v.name, v.description, v.languages) for v in info.tts[0].voices] == [
+        return Info.from_event(await client.read_event()).tts[0].voices
+
+
+async def test_info_offers_each_voice_in_its_language(start_server):
+    port = start_server("--plugin-name", "fake-tts", config=CONFIG)
+    assert [(v.name, v.description, v.languages) for v in await offered_voices(port)] == [
         ("fake-tts", "OVOS TTS Plugin: fake-tts", ["en-US"]),
         ("en-GB/amy", "amy", ["en-GB"]),
+        ("en-gb-scotland/amy", "amy", ["en-GB"]),
         ("en-US/ryan", "Ryan", ["en-US"]),
         ("en-US/amy", "Amy", ["en-US"]),
         ("pt-PT", "fake-tts (pt-PT)", ["pt-PT"]),

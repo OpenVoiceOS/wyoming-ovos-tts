@@ -13,7 +13,7 @@ FakeTTSConfig = {
         {"voice": "ryan", "meta": {"display_name": "Ryan", "priority": 40}},
     ],
     # the "lang" of a voice is the value for the plugin, as in the espeak-ng plugin
-    "en-GB": [{"voice": "amy", "lang": "en-gb-scotland"}],
+    "en-GB": [{"voice": "amy", "lang": "en-gb"}, {"voice": "amy", "lang": "en-gb-scotland"}],
 }
 
 
@@ -40,6 +40,25 @@ class FakeTTS(TTS):
     @classproperty
     def available_languages(cls):
         return {"en-US", "en-GB", "pt-PT"}
+
+
+class PlainTTS(FakeTTS):
+    """Ships no voice configuration, and reads the text in ``self.lang`` by default."""
+
+    def get_tts(self, sentence, wav_file, lang=None, voice=None):
+        return super().get_tts(sentence, wav_file, lang or self.lang, voice)
+
+
+class FixedTTS(FakeTTS):
+    """Has no choice of voice or language, as the Azure plugin."""
+
+    def get_tts(self, sentence, wav_file):
+        return super().get_tts(sentence, wav_file, self.lang, self.voice)
+
+
+class LangOnlyTTS(FakeTTS):
+    def get_tts(self, sentence, wav_file, lang=None):
+        return super().get_tts(sentence, wav_file, lang)
 
 
 class FakeMP3TTS(FakeTTS):

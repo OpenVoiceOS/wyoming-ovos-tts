@@ -78,7 +78,7 @@ async def main() -> None:
     if tts.audio_ext.lstrip(".") != "wav":
         sys.exit(f"{args.plugin_name} writes {tts.audio_ext} files. "
                  "Wyoming carries raw audio: use a plugin that writes wav files.")
-    voices = list_voices(args.plugin_name, tts.available_languages or [lang], lang)
+    voices = list_voices(args.plugin_name, tts, cfg, lang)
 
     supports_streaming = not args.no_streaming
 

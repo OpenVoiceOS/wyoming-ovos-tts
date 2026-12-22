@@ -5,6 +5,7 @@ segmentation is delegated to ``sentence_stream.SentenceBoundaryDetector``,
 so these tests assert the per-sentence synthesis the handler drives from it.
 """
 
+import asyncio
 import math
 import struct
 import tempfile
@@ -18,6 +19,7 @@ from wyoming.info import Attribution, Info, TtsProgram
 from wyoming.tts import SynthesizeStart, SynthesizeChunk, SynthesizeStop
 
 from wyoming_ovos_tts.__main__ import OVOSTTSEventHandler
+from wyoming_ovos_tts.voices import Voice
 
 
 def _streams():
@@ -34,6 +36,7 @@ def _build_handler(fake_plugin=None, chunk_size=256):
 
     class MockArgs:
         samples_per_chunk = chunk_size
+        no_streaming = False
 
     attr = Attribution(name="test", url="https://example.com")
     wyoming_info = Info(
@@ -54,6 +57,8 @@ def _build_handler(fake_plugin=None, chunk_size=256):
         wyoming_info=wyoming_info,
         cli_args=MockArgs(),
         plugin=fake_plugin,
+        tts_lock=asyncio.Lock(),
+        voices=[Voice("test", "test", "en-US")],
         reader=reader,
         writer=writer,
     )

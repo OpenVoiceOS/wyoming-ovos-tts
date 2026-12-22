@@ -27,7 +27,7 @@ This bridge exposes any [OpenVoiceOS](https://openvoiceos.org) TTS plugin as a [
 
 - **Non-streaming TTS**: a single `Synthesize` event returns the complete audio.
 - **Streaming TTS** (Wyoming v1.7+): `SynthesizeStart`/`SynthesizeChunk`/`SynthesizeStop` streams audio at each sentence boundary, using [`sentence-stream`](https://github.com/rhasspy/sentence-stream) (the same segmenter used by `wyoming-piper`), for lower latency.
-- **Multi-language**: the bridge advertises the plugin's `available_languages` in the Wyoming `Info` response.
+- **Voices and languages**: the Wyoming `Info` response has the configured voice, each voice that the plugin ships, and one voice for each other language of the plugin.
 - **Thread-safe**: the blocking `tts.synth()` call runs via `asyncio.to_thread()`, so the event loop stays responsive.
 - **Error reporting**: failures come back as Wyoming `Error` events.
 - **Signal handling**: the bridge shuts down cleanly on SIGINT/SIGTERM.
@@ -146,13 +146,12 @@ A trailing partial sentence is flushed when `SynthesizeStop` arrives, followed b
 
 ## Supported Plugin Types
 
-The bridge supports any OVOS TTS plugin that implements `TTS` from `ovos_plugin_manager.templates.tts`:
+The bridge supports any OVOS TTS plugin that implements `TTS` from `ovos_plugin_manager.templates.tts` and writes WAV files. It does not start with a plugin that writes another format, such as MP3:
 
 - `ovos-tts-plugin-server`: proxy to remote TTS servers
 - `ovos-tts-plugin-piper`: local Piper TTS
 - `ovos-tts-plugin-espeak`: eSpeak NG synthesizer
 - `ovos-tts-plugin-mimic`: Mycroft Mimic
-- `ovos-tts-plugin-google-tx`: Google Translate TTS
 - `ovos-tts-plugin-nos`: NOS TTS
 - `ovos-tts-plugin-sam`: Software Automatic Mouth
 - `ovos-tts-plugin-azure`: Microsoft Azure Cognitive Services

@@ -1,5 +1,6 @@
 """Tests for audio generation and streaming behaviour."""
 
+import asyncio
 from asyncio import StreamReader, StreamWriter
 from unittest.mock import MagicMock, patch
 
@@ -9,6 +10,7 @@ from wyoming.info import Attribution, Info, TtsProgram
 from wyoming.tts import Synthesize, SynthesizeStart, SynthesizeChunk, SynthesizeStop
 
 from wyoming_ovos_tts.__main__ import OVOSTTSEventHandler
+from wyoming_ovos_tts.voices import Voice
 
 
 def _streams():
@@ -24,6 +26,7 @@ def _handler(plugin=None):
 
     class MockArgs:
         samples_per_chunk = 256
+        no_streaming = False
 
     wyoming_info = Info(tts=[
         TtsProgram(name="test", attribution=attr, description="test",
@@ -31,6 +34,7 @@ def _handler(plugin=None):
                    supports_synthesize_streaming=True, voices=[])
     ])
     return OVOSTTSEventHandler(wyoming_info, MockArgs(), plugin,
+                                asyncio.Lock(), [Voice("test", "test", "en-US")],
                                 reader=reader, writer=writer)
 
 

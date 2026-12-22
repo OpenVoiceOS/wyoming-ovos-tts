@@ -37,7 +37,7 @@ section key must match the value passed to `--plugin-name`:
 }
 ```
 
-The language advertised in `Info` comes from `tts.<plugin-name>.lang` if set,
+The language of the configured voice comes from `tts.<plugin-name>.lang` if set,
 otherwise from the top-level `lang`.
 
 ## Supported plugins

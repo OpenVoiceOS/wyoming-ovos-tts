@@ -49,17 +49,17 @@ otherwise from the top-level `lang`.
 
 ## Supported plugins
 
-Any plugin that implements `TTS` from `ovos_plugin_manager.templates.tts` that writes WAV files. It does not start with a plugin that writes another format, such as MP3. For
+The server works with any plugin that implements `TTS` from `ovos_plugin_manager.templates.tts`
+and writes WAV files. It does not start with a plugin that writes another format, such as MP3. For
 example:
 
 - `ovos-tts-plugin-espeakng`
 - `ovos-tts-plugin-piper`
 - `ovos-tts-plugin-server`
-- `ovos-tts-plugin-mimic`
 - `ovos-tts-plugin-nos`
 - `ovos-tts-plugin-SAM`
 - `ovos-tts-plugin-azure`
-- `ovos-tts-plugin-polly`
+- `ovos-tts-plugin-polly`, with `"output_format": "pcm"` in its settings
 
 Install the plugin in the same environment as the server. It is not a dependency of the server.
 

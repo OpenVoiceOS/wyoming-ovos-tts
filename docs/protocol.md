@@ -42,7 +42,7 @@ still buffered when `SynthesizeStop` arrives is flushed first.
 
 ## Sentence segmentation
 
-The [`sentence-stream`](https://github.com/rhasspy/sentence-stream) package
+The [`sentence-stream`](https://github.com/OHF-Voice/sentence-stream) package
 detects sentence boundaries, as in `wyoming-piper`. It correctly keeps abbreviations (`Dr.`), decimals (`3.14`),
 ellipses, quotes, and non-Latin scripts intact, instead of splitting on every
 `.`/`!`/`?`.

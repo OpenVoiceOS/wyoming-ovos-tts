@@ -5,6 +5,7 @@ The events are the ones of the text-to-speech entity of Home Assistant.
 
 import asyncio
 import json
+import socket
 import subprocess
 import sys
 
@@ -195,3 +196,22 @@ def test_a_missing_plugin_stops_the_start_with_its_name(server_env):
     assert result.stderr.splitlines()[-1].startswith(
         "The TTS plugin no-such-plugin is not installed. Installed: ")
     assert "fake-tts" in result.stderr.splitlines()[-1]
+
+
+def test_a_port_in_use_stops_the_start_with_the_address(server_env):
+    with socket.create_server(("127.0.0.1", 0)) as other:
+        uri = f"tcp://127.0.0.1:{other.getsockname()[1]}"
+        result = subprocess.run(
+            [sys.executable, "-m", "wyoming_ovos_tts", "--plugin-name", "fake-tts", "--uri", uri],
+            env=server_env(CONFIG), capture_output=True, text=True, timeout=60)
+    assert result.returncode == 1
+    assert result.stderr.splitlines()[-1].startswith(f"Cannot listen on {uri}: ")
+    assert "Traceback" not in result.stderr
+
+
+def test_an_address_of_another_computer_is_named_as_the_reason(server_env):
+    result = subprocess.run(
+        [sys.executable, "-m", "wyoming_ovos_tts", "--plugin-name", "fake-tts", "--uri", "tcp://192.0.2.1:17891"],
+        env=server_env(CONFIG), capture_output=True, text=True, timeout=60)
+    assert result.returncode == 1
+    assert result.stderr.splitlines()[-1].startswith("Cannot listen on tcp://192.0.2.1:17891: could not bind")

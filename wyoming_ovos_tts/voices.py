@@ -2,7 +2,7 @@
 
 import inspect
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from ovos_plugin_manager.templates.tts import TTS
 from ovos_plugin_manager.utils import PluginConfigTypes
@@ -15,10 +15,10 @@ class Voice:
     name: str
     description: str
     language: str
-    synth_kwargs: Dict[str, Any] = field(default_factory=dict)
+    synth_kwargs: dict[str, Any] = field(default_factory=dict)
 
 
-def list_voices(plugin_name: str, tts: TTS, config: dict, default_language: str) -> List[Voice]:
+def list_voices(plugin_name: str, tts: TTS, config: dict, default_language: str) -> list[Voice]:
     """The configured voice, the voices that the plugin ships, and one voice for each other language.
 
     Home Assistant sends the name of a voice and never the language, so each name stands for
@@ -66,7 +66,7 @@ def _meta(config: dict, key: str, default: Any) -> Any:
     return config.get("meta", {}).get(key, config.get(key, default))
 
 
-def select_voice(voices: List[Voice], requested: Optional[SynthesizeVoice]) -> Voice:
+def select_voice(voices: list[Voice], requested: SynthesizeVoice | None) -> Voice:
     """Voice for a request: by name, else by language, else the configured one."""
     default = voices[0]
     if requested is None:

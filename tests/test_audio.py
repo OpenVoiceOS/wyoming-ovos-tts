@@ -2,12 +2,12 @@
 
 import asyncio
 from asyncio import StreamReader, StreamWriter
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 from wyoming.event import Event
 from wyoming.info import Attribution, Info, TtsProgram
-from wyoming.tts import Synthesize, SynthesizeStart, SynthesizeChunk, SynthesizeStop
+from wyoming.tts import SynthesizeStart, SynthesizeChunk, SynthesizeStop
 
 from wyoming_ovos_tts.__main__ import OVOSTTSEventHandler
 from wyoming_ovos_tts.voices import Voice

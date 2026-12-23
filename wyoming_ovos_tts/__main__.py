@@ -6,10 +6,9 @@ import logging
 import os
 import signal
 import sys
-import time
 import wave
 from pathlib import Path
-from typing import List, Optional, TextIO
+from typing import TextIO
 
 from ovos_config import Configuration
 from ovos_plugin_manager.templates.tts import TTS
@@ -31,10 +30,12 @@ from wyoming.tts import (
 from wyoming_ovos_tts.version import __version__
 from wyoming_ovos_tts.voices import Voice, list_voices, select_voice
 
-_LOGGER = logging.getLogger()
-_DIR = Path(__file__).parent
+_LOGGER = logging.getLogger(__name__)
 
 _SAMPLES_PER_CHUNK = 1024
+_ATTRIBUTION = Attribution(
+    name="OpenVoiceOS", url="https://github.com/OpenVoiceOS/ovos-plugin-manager"
+)
 
 
 def _reserve_stdout() -> TextIO:
@@ -87,10 +88,7 @@ async def main() -> None:
             TtsProgram(
                 name=args.plugin_name,
                 description="TTS via OpenVoiceOS plugins",
-                attribution=Attribution(
-                    name="OpenVoiceOS",
-                    url="https://github.com/OpenVoiceOS/ovos-plugin-manager",
-                ),
+                attribution=_ATTRIBUTION,
                 installed=True,
                 version=__version__,
                 supports_synthesize_streaming=supports_streaming,
@@ -98,10 +96,7 @@ async def main() -> None:
                     TtsVoice(
                         name=voice.name,
                         description=voice.description,
-                        attribution=Attribution(
-                            name="OpenVoiceOS",
-                            url="https://github.com/OpenVoiceOS/ovos-plugin-manager",
-                        ),
+                        attribution=_ATTRIBUTION,
                         installed=True,
                         version=__version__,
                         languages=[voice.language],
@@ -134,9 +129,6 @@ async def main() -> None:
         pass
 
 
-# -----------------------------------------------------------------------------
-
-
 class OVOSTTSEventHandler(AsyncEventHandler):
     """Wyoming event handler for TTS.
 
@@ -153,23 +145,19 @@ class OVOSTTSEventHandler(AsyncEventHandler):
             cli_args: argparse.Namespace,
             plugin: TTS,
             tts_lock: asyncio.Lock,
-            voices: List[Voice],
+            voices: list[Voice],
             *args,
             **kwargs,
     ) -> None:
         super().__init__(*args, **kwargs)
         self.cli_args = cli_args
         self.wyoming_info_event = wyoming_info.event()
-        self.client_id = str(time.monotonic_ns())
         self.tts = plugin
         self.tts_lock = tts_lock
         self.voices = voices
         self.voice = voices[0]
-        self.is_streaming: Optional[bool] = None
+        self.is_streaming = False
         self._sbd = SentenceBoundaryDetector()
-        self._samples_per_chunk = cli_args.samples_per_chunk
-
-        _LOGGER.debug("Client connected: %s", self.client_id)
 
     def _synthesize(self, text: str) -> bytes:
         """Run the plugin and return its WAV file; blocking."""
@@ -192,7 +180,7 @@ class OVOSTTSEventHandler(AsyncEventHandler):
                 wav_file: wave.Wave_read = wave.open(wav_io, "rb")
                 for wav_event in wav_to_chunks(
                         wav_file,
-                        samples_per_chunk=self._samples_per_chunk,
+                        samples_per_chunk=self.cli_args.samples_per_chunk,
                         start_event=True,
                         stop_event=True,
                 ):
@@ -209,10 +197,8 @@ class OVOSTTSEventHandler(AsyncEventHandler):
         try:
             if Describe.is_type(event.type):
                 await self.write_event(self.wyoming_info_event)
-                _LOGGER.debug("Sent info to client: %s", self.client_id)
+                _LOGGER.debug("Sent info")
                 return True
-
-            # -- Non-streaming path -------------------------------------------
 
             if Synthesize.is_type(event.type) and not self.is_streaming:
                 synth = Synthesize.from_event(event)
@@ -228,8 +214,6 @@ class OVOSTTSEventHandler(AsyncEventHandler):
             if self.cli_args.no_streaming:
                 # a streaming client also sends the whole text in a Synthesize event
                 return True
-
-            # -- Streaming path -----------------------------------------------
 
             if SynthesizeStart.is_type(event.type):
                 self.is_streaming = True
@@ -248,7 +232,7 @@ class OVOSTTSEventHandler(AsyncEventHandler):
                 remaining = self._sbd.finish().strip()
                 if remaining:
                     await self._synthesize_and_send(remaining)
-                self.is_streaming = None
+                self.is_streaming = False
                 await self.write_event(SynthesizeStopped().event())
                 _LOGGER.debug("Streaming finished")
                 return True
@@ -263,12 +247,6 @@ class OVOSTTSEventHandler(AsyncEventHandler):
                 Error(text=str(err), code=err.__class__.__name__).event()
             )
             return False
-
-    async def disconnect(self) -> None:
-        _LOGGER.debug("Client disconnected: %s", self.client_id)
-
-
-# -----------------------------------------------------------------------------
 
 
 def run() -> None:

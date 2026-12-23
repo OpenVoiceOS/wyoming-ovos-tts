@@ -128,7 +128,7 @@ async def test_streaming_start_chunk_stop():
     assert sent == ["Hello."]
 
     await handler.handle_event(SynthesizeStop().event())
-    assert handler.is_streaming is None
+    assert handler.is_streaming is False
     assert sent == ["Hello.", "How are you?"]
     assert any(e.type == "synthesize-stopped" for e in captured)
 
@@ -191,7 +191,7 @@ async def test_stop_without_chunks_sends_stopped():
     await handler.handle_event(SynthesizeStop().event())
     assert sent == []
     assert any(e.type == "synthesize-stopped" for e in captured)
-    assert handler.is_streaming is None
+    assert handler.is_streaming is False
 
 
 @pytest.mark.asyncio

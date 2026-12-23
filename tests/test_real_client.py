@@ -207,3 +207,11 @@ def test_a_port_in_use_stops_the_start_with_the_address(server_env):
     assert result.returncode == 1
     assert result.stderr.splitlines()[-1].startswith(f"Cannot listen on {uri}: ")
     assert "Traceback" not in result.stderr
+
+
+def test_an_address_of_another_computer_is_named_as_the_reason(server_env):
+    result = subprocess.run(
+        [sys.executable, "-m", "wyoming_ovos_tts", "--plugin-name", "fake-tts", "--uri", "tcp://192.0.2.1:17891"],
+        env=server_env(CONFIG), capture_output=True, text=True, timeout=60)
+    assert result.returncode == 1
+    assert result.stderr.splitlines()[-1].startswith("Cannot listen on tcp://192.0.2.1:17891: could not bind")

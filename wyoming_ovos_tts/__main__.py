@@ -131,8 +131,10 @@ async def main() -> None:
         await server.run(make_handler)
     except (KeyboardInterrupt, asyncio.CancelledError):
         pass
+    except ConnectionError:
+        pass  # the client of stdio:// left
     except OSError as error:
-        sys.exit(f"Cannot listen on {args.uri}: {error.strerror}")
+        sys.exit(f"Cannot listen on {args.uri}: {error.strerror or error}")
 
 
 class OVOSTTSEventHandler(AsyncEventHandler):

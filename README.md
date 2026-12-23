@@ -1,58 +1,85 @@
-
 # Wyoming OVOS TTS Bridge
+<!-- agent-hint
+covers: what the server does and how to use it with Home Assistant
+source: wyoming_ovos_tts/__main__.py, pyproject.toml
+generated: no
+verify: test $(grep -c -- '--plugin-name ovos-tts-plugin-espeakng' README.md) -ge 1 && grep -v '^verify:' README.md | grep -q 'wyoming-ovos-tts --uri tcp://0.0.0.0:7892 --plugin-name ovos-tts-plugin-espeakng' && grep -q '^wyoming-ovos-tts = ' pyproject.toml && for f in $(grep -o '(docs/[a-z_]*\.md)' README.md | tr -d '()'); do test -f $f || exit 1; done
+see: docs/index.md
+-->
 
-expose OVOS TTS plugins via wyoming for usage with the voice pee
+[![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.11+-blue.svg)](pyproject.toml)
+[![Wyoming](https://img.shields.io/badge/wyoming-1.9+-blueviolet.svg)](https://github.com/OHF-voice/wyoming)
+[![OVOS](https://img.shields.io/badge/OVOS-plugin--manager-ff69b4.svg)](https://github.com/OpenVoiceOS/ovos-plugin-manager)
 
-![image](https://github.com/user-attachments/assets/67808db8-1c45-4ba7-bae6-4659dfdeac4e)
+Use any [OpenVoiceOS](https://openvoiceos.org) text-to-speech plugin as a
+[Wyoming](https://github.com/OHF-voice/wyoming) server, for Home Assistant and other Wyoming
+clients. The server has each voice that the plugin ships, and it streams audio sentence by
+sentence.
 
+## Home Assistant
 
+These steps add a text-to-speech server to an Assist voice pipeline. You need Python 3.11 or later on
+the computer that runs the server.
 
-## Usage
+1. Install `espeak-ng`, for example with `sudo apt install espeak-ng`.
 
-```bash
-$ wyoming-ovos-tts --help
-usage: wyoming-ovos-tts [-h] --plugin-name PLUGIN_NAME --uri URI [--debug] [--log-format LOG_FORMAT] [--version]
+2. Install the server and a plugin:
 
-options:
-  -h, --help            show this help message and exit
-  --plugin-name PLUGIN_NAME
-                        OVOS STT plugin to load, corresponds to what you would put under "module" in mycroft.conf
-  --uri URI             unix:// or tcp://
-  --debug               Log DEBUG messages
-  --log-format LOG_FORMAT
-                        Format for log messages
-  --version             Print version and exit
+   ```bash
+   python3 -m venv ~/wyoming-ovos-tts
+   . ~/wyoming-ovos-tts/bin/activate
+   pip install --pre "wyoming-ovos-tts>=0.2.1a4" "ovos-tts-plugin-espeakng>=0.1.2a1"
+   ```
 
-```
+3. Start the server:
 
-e.g.  to use the ovos public servers
+   ```bash
+   wyoming-ovos-tts --uri tcp://0.0.0.0:7892 --plugin-name ovos-tts-plugin-espeakng
+   ```
 
-> wyoming-ovos-tts --uri tcp://0.0.0.0:7892 --debug --plugin-name ovos-tts-plugin-server
+   The server stops when you close the terminal.
+   [ovos-wyoming-docker](https://github.com/OpenVoiceOS/ovos-wyoming-docker) runs the servers as
+   services that start again by themselves.
 
-plugin config is read from mycroft.conf
+4. In Home Assistant, open **Settings > Devices & services > Add integration > Wyoming
+   Protocol**. In **Host**, give the address of the computer that runs the server. In **Port**,
+   give `7892`.
 
+5. Open **Settings > Voice assistants**, select **Add assistant**, and set the part below.
+   Use one assistant for the three servers of a voice pipeline.
 
-example logs with public OVOS servers
-```bash
-DEBUG:root:Namespace(plugin_name='ovos-tts-plugin-server', uri='tcp://0.0.0.0:7892', debug=True)
-INFO:root:Ready
-2025-04-09 15:14:07.226 - OVOS - ovos_plugin_manager.tts:create:162 - INFO - Found plugin ovos-tts-plugin-server
-2025-04-09 15:14:07.227 - OVOS - ovos_plugin_manager.tts:create:166 - INFO - Loaded plugin ovos-tts-plugin-server
-DEBUG:root:Client connected: 356048323844881
-DEBUG:root:Synthesize(text='Hello. How can I assist?', voice=SynthesizeVoice(name='ovos-tts-plugin-server', language=None, speaker=None))
-DEBUG:urllib3.connectionpool:Starting new HTTPS connection (1): pipertts.ziggyai.online:443
-2025-04-09 15:14:11.081 - OVOS - ovos_plugin_manager.utils.tts_cache:load_persistent_cache:263 - INFO - Persistent TTS cache files loaded successfully.
-DEBUG:urllib3.connectionpool:https://pipertts.ziggyai.online:443 "GET /v2/synthesize?lang=en-US&utterance=Hello.+How+can+I+assist%3F HTTP/1.1" 200 62508
-DEBUG:root:Got 62508 byte(s) of WAV data
-DEBUG:root:Client disconnected: 356048323844881
-```
+   **Text-to-speech**: `ovos-tts-plugin-espeakng`
 
----
+A voice pipeline needs speech-to-text and text-to-speech, and a wake word for hands-free use:
+
+| Part | Server | Plugin | Port |
+| :--- | :--- | :--- | :--- |
+| speech-to-text | [wyoming-ovos-stt](https://github.com/OpenVoiceOS/wyoming-ovos-stt#home-assistant) | `ovos-stt-plugin-fasterwhisper` | 7891 |
+| wake word | [wyoming-ovos-wakeword](https://github.com/OpenVoiceOS/wyoming-ovos-wakeword#home-assistant) | `ovos-ww-plugin-precise-onnx` | 7893 |
+
+Tested with Home Assistant 2026.12.3: it accepts the three servers, and recordings of "hey mycroft"
+and "what time is it" go through wake word, speech-to-text and text-to-speech with these three
+plugins. A microphone and a speaker are not tested.
+
+[Home Assistant](docs/home_assistant.md) has the details and what to do when a step fails.
+
+## Documentation
+
+| Page | What you get there |
+| :--- | :--- |
+| [Configuration](docs/configuration.md) | the command line, the plugin settings and the plugins |
+| [Home Assistant](docs/home_assistant.md) | the integration, the assistant and troubleshooting |
+| [Wyoming protocol](docs/protocol.md) | the one-shot and streaming flows |
+
+## Related projects
+
+- [ovos-wyoming-docker](https://github.com/OpenVoiceOS/ovos-wyoming-docker): compose services that run these servers in containers.
+- [ovos-plugin-manager](https://github.com/OpenVoiceOS/ovos-plugin-manager): loads the OVOS plugins.
 
 ## Credits
 
-Developed by [TigreGótico](https://tigregotico.pt) for
-[OpenVoiceOS](https://openvoiceos.org).
+[TigreGótico](https://tigregotico.pt) develops this project for [OpenVoiceOS](https://openvoiceos.org).
 
 [![NGI0 Commons Fund](./ngi.png)](https://nlnet.nl/project/OpenVoiceOS)
 

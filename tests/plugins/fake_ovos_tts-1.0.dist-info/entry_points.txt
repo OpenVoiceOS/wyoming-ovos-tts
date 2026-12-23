@@ -1,0 +1,11 @@
+[opm.tts]
+fake-tts = fake_ovos_tts:FakeTTS
+fake-mp3-tts = fake_ovos_tts:FakeMP3TTS
+plain-tts = fake_ovos_tts:PlainTTS
+fixed-tts = fake_ovos_tts:FixedTTS
+lang-only-tts = fake_ovos_tts:LangOnlyTTS
+
+[opm.tts.config]
+fake-tts.config = fake_ovos_tts:FakeTTSConfig
+fixed-tts.config = fake_ovos_tts:FakeTTSConfig
+lang-only-tts.config = fake_ovos_tts:FakeTTSConfig

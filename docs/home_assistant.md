@@ -48,7 +48,7 @@ Press **Create**. The other parts of the pipeline are in the same dialog.
 | What you see | Cause | What to do |
 | :--- | :--- | :--- |
 | Home Assistant cannot connect | the server does not listen on an address that Home Assistant reaches | use `tcp://0.0.0.0:7892` and check the firewall |
-| the server stops with `unknown plugin` | the plugin is not installed for the server | run `pip install` in the environment of the server |
+| the server stops with `The TTS plugin <name> is not installed` | the plugin is not installed for the server | run `pip install` in the environment of the server |
 | the server stops with a message about the file format | the plugin does not write WAV files | use a plugin that writes WAV files |
 | the plugin fails with `espeak-ng` not found | the program is not installed | install `espeak-ng` |
 

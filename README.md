@@ -1,170 +1,77 @@
 # Wyoming OVOS TTS Bridge
+<!-- agent-hint
+covers: what the server does and how to use it with Home Assistant
+source: wyoming_ovos_tts/__main__.py, pyproject.toml
+generated: no
+verify: test $(grep -c -- '--plugin-name ovos-tts-plugin-espeakng' README.md) -ge 1 && grep -v '^verify:' README.md | grep -q 'wyoming-ovos-tts --uri tcp://0.0.0.0:7892 --plugin-name ovos-tts-plugin-espeakng' && grep -q '^wyoming-ovos-tts = ' pyproject.toml && for f in $(grep -o '(docs/[a-z_]*\.md)' README.md | tr -d '()'); do test -f $f || exit 1; done
+see: docs/index.md
+-->
 
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](pyproject.toml)
 [![Wyoming](https://img.shields.io/badge/wyoming-1.9+-blueviolet.svg)](https://github.com/OHF-voice/wyoming)
 [![OVOS](https://img.shields.io/badge/OVOS-plugin--manager-ff69b4.svg)](https://github.com/OpenVoiceOS/ovos-plugin-manager)
 
-This bridge exposes any [OpenVoiceOS](https://openvoiceos.org) TTS plugin as a [Wyoming protocol](https://github.com/OHF-voice/wyoming) server. Use it with Home Assistant, Rhasspy, and other Wyoming-compatible voice pipelines.
+Use any [OpenVoiceOS](https://openvoiceos.org) text-to-speech plugin as a
+[Wyoming](https://github.com/OHF-voice/wyoming) server, for Home Assistant and other Wyoming
+clients. The server has each voice that the plugin ships, and it streams audio sentence by
+sentence.
 
-```
-                         ┌──────────────────────────────────────┐
-  Wyoming client         │         wyoming-ovos-tts              │
-  (Home Assistant,       │                                      │
-   Rhasspy, etc.)        │  ┌────────────────────────────────┐  │
-                         │  │   OVOSTTSEventHandler          │  │
-  Synthesize ───────────►│  │                                │  │
-  AudioStart ◄───────────│  │  asyncio.to_thread() ──────────►│  OVOSTTSFactory
-  AudioChunk* ◄──────────│  │  TTS.synth(text)               │  └──> TTS plugin
-  AudioStop  ◄───────────│  │                                │
-                         │  └────────────────────────────────┘  │
-  Describe ─────────────►│  Info(tts=[TtsProgram(...)])         │
-  Info ◄─────────────────│                                      │
-                         └──────────────────────────────────────┘
-```
+## Home Assistant
 
-## Features
+These steps add a text-to-speech server to an Assist voice pipeline. You need Python 3.10 or later on
+the computer that runs the server.
 
-- **Non-streaming TTS**: a single `Synthesize` event returns the complete audio.
-- **Streaming TTS** (Wyoming v1.7+): `SynthesizeStart`/`SynthesizeChunk`/`SynthesizeStop` streams audio at each sentence boundary, using [`sentence-stream`](https://github.com/rhasspy/sentence-stream) (the same segmenter used by `wyoming-piper`), for lower latency.
-- **Voices and languages**: the Wyoming `Info` response has the configured voice, each voice that the plugin ships, and one voice for each other language of the plugin.
-- **Thread-safe**: the blocking `tts.synth()` call runs via `asyncio.to_thread()`, so the event loop stays responsive.
-- **Error reporting**: failures come back as Wyoming `Error` events.
-- **Signal handling**: the bridge shuts down cleanly on SIGINT/SIGTERM.
+1. Install the server and a plugin:
 
-## Installation
+   ```bash
+   python3 -m venv ~/wyoming-ovos-tts
+   . ~/wyoming-ovos-tts/bin/activate
+   pip install --pre "wyoming-ovos-tts>=0.2.1a4" "ovos-tts-plugin-espeakng>=0.1.2a1"
+   ```
 
-### From PyPI
+2. The plugin runs the program `espeak-ng`. Install it first, for example
+   `sudo apt install espeak-ng`.
 
-```bash
-pip install wyoming-ovos-tts
-```
+3. Start the server, and keep it running:
 
-You also need the OVOS TTS plugin you want to bridge, for example:
+   ```bash
+   wyoming-ovos-tts --uri tcp://0.0.0.0:7892 --plugin-name ovos-tts-plugin-espeakng
+   ```
 
-```bash
-pip install ovos-tts-plugin-server
-pip install ovos-tts-plugin-piper
-```
+4. In Home Assistant, open **Settings > Devices & services > Add integration > Wyoming
+   Protocol**. In **Host**, give the address of the computer that runs the server. In **Port**,
+   give `7892`.
 
-### From source
+5. Open **Settings > Voice assistants**, select **Add assistant**, and set:
 
-```bash
-git clone https://github.com/OpenVoiceOS/wyoming-ovos-tts.git
-cd wyoming-ovos-tts
-pip install -e .
-```
+   **Text-to-speech**: `ovos-tts-plugin-espeakng`
 
-## Configuration
+A voice pipeline needs speech-to-text and text-to-speech, and a wake word for hands-free use:
 
-The bridge reads plugin configuration from `mycroft.conf`, under `tts.<plugin-name>`:
+| Part | Server | Plugin | Port |
+| :--- | :--- | :--- | :--- |
+| speech-to-text | [wyoming-ovos-stt](https://github.com/OpenVoiceOS/wyoming-ovos-stt#home-assistant) | `ovos-stt-plugin-fasterwhisper` | 7891 |
+| wake word | [wyoming-ovos-wakeword](https://github.com/OpenVoiceOS/wyoming-ovos-wakeword#home-assistant) | `ovos-ww-plugin-precise-onnx` | 7893 |
 
-```json
-{
-  "lang": "en-US",
-  "tts": {
-    "ovos-tts-plugin-server": {
-      "host": "https://pipertts.ziggyai.online"
-    },
-    "ovos-tts-plugin-piper": {
-      "voice": "en_US-lessac-medium"
-    },
-    "ovos-tts-plugin-espeak": {
-      "voice": "en+f3"
-    }
-  }
-}
-```
+Tested with Home Assistant 2026.12.3: it accepts the three servers, and recordings of "hey mycroft"
+and "what time is it" go through wake word, speech-to-text and text-to-speech with these three
+plugins. A microphone and a speaker are not tested.
 
-The language comes from `tts.<plugin-name>.lang` if set, otherwise from `lang` at the root level. Each plugin's config section must match the value passed to `--plugin-name`.
-
-## Usage
-
-```bash
-# TCP server using public OVOS TTS servers
-wyoming-ovos-tts --uri tcp://0.0.0.0:7892 \
-                 --plugin-name ovos-tts-plugin-server \
-                 --debug
-
-# With streaming disabled (requires wyoming info)
-wyoming-ovos-tts --uri tcp://0.0.0.0:7892 \
-                 --plugin-name ovos-tts-plugin-piper \
-                 --no-streaming
-
-# Unix socket
-wyoming-ovos-tts --uri unix:///run/wyoming-tts.sock \
-                 --plugin-name ovos-tts-plugin-server
-
-# Over stdio (for subprocess usage)
-wyoming-ovos-tts --plugin-name ovos-tts-plugin-server
-```
-
-## CLI Reference
-
-| Argument | Required | Default | Description |
-|---|---|---|---|
-| `--plugin-name` | Yes | none | OVOS TTS plugin module name (e.g. `ovos-tts-plugin-server`) |
-| `--uri` | No | `stdio://` | `tcp://HOST:PORT`, `unix:///path`, or `stdio://` |
-| `--samples-per-chunk` | No | `1024` | Audio samples per Wyoming `AudioChunk` event |
-| `--no-streaming` | No | `False` | Disable streaming TTS protocol (only `Synthesize`) |
-| `--debug` | No | `False` | Enable DEBUG-level logging |
-| `--log-format` | No | `%(levelname)s:%(name)s:%(message)s` | Python log format string |
-| `--version` | No | none | Print version and exit |
-
-## Wyoming Protocol
-
-### Non-streaming flow
-
-```
-Client → Describe
-Server → Info(tts=[TtsProgram(supports_synthesize_streaming=True, ...)])
-
-Client → Synthesize(text="Hello world", voice=VoiceSettings(...))
-Server → AudioStart(rate=22050, width=2, channels=1)
-       → AudioChunk (1024 samples of PCM)
-       → AudioChunk ...
-       → AudioStop
-```
-
-### Streaming flow (v1.7+)
-
-```
-Client → SynthesizeStart
-Client → SynthesizeChunk(text="Hello. ")
-Server → AudioStart → AudioChunk+ → AudioStop   (sentence "Hello.")
-Client → SynthesizeChunk(text="How are you? I'm ")
-Server → AudioStart → AudioChunk+ → AudioStop   (sentence "How are you?")
-Client → SynthesizeChunk(text="fine.")
-Client → SynthesizeStop
-Server → AudioStart → AudioChunk+ → AudioStop   (sentence "I'm fine.")
-Server → SynthesizeStopped
-```
-
-When `--no-streaming` is not set, [`sentence-stream`](https://github.com/rhasspy/sentence-stream) segments incoming text into complete sentences. It handles abbreviations (`Dr.`), decimals (`3.14`), ellipses, and non-Latin scripts correctly. Each sentence is synthesized and streamed as its own `AudioStart`→`AudioChunk`→`AudioStop` group as soon as it is complete. This lowers time-to-first-audio compared to the non-streaming path.
-
-A trailing partial sentence is flushed when `SynthesizeStop` arrives, followed by a single `SynthesizeStopped`.
-
-## Supported Plugin Types
-
-The bridge supports any OVOS TTS plugin that implements `TTS` from `ovos_plugin_manager.templates.tts` and writes WAV files. It does not start with a plugin that writes another format, such as MP3:
-
-- `ovos-tts-plugin-server`: proxy to remote TTS servers
-- `ovos-tts-plugin-piper`: local Piper TTS
-- `ovos-tts-plugin-espeak`: eSpeak NG synthesizer
-- `ovos-tts-plugin-mimic`: Mycroft Mimic
-- `ovos-tts-plugin-nos`: NOS TTS
-- `ovos-tts-plugin-sam`: Software Automatic Mouth
-- `ovos-tts-plugin-azure`: Microsoft Azure Cognitive Services
-- `ovos-tts-plugin-ibm`: IBM Watson TTS
-- `ovos-tts-plugin-amazon`: Amazon Polly TTS
+[Home Assistant](docs/home_assistant.md) has the details and what to do when a step fails.
 
 ## Documentation
 
-Detailed docs live in [`docs/`](docs/index.md):
+| Page | What you get there |
+| :--- | :--- |
+| [Configuration](docs/configuration.md) | the command line, the plugin settings and the plugins |
+| [Home Assistant](docs/home_assistant.md) | the integration, the assistant and troubleshooting |
+| [Wyoming protocol](docs/protocol.md) | the one-shot and streaming flows |
 
-- [Configuration](docs/configuration.md)
-- [Home Assistant](docs/home_assistant.md)
-- [Wyoming protocol](docs/protocol.md)
+## Related projects
+
+- [ovos-wyoming-docker](https://github.com/OpenVoiceOS/ovos-wyoming-docker): compose services that run these servers in containers.
+- [ovos-plugin-manager](https://github.com/OpenVoiceOS/ovos-plugin-manager): loads the OVOS plugins.
 
 ## Credits
 

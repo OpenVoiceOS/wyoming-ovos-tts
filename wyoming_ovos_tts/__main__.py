@@ -12,7 +12,7 @@ from typing import TextIO
 
 from ovos_config import Configuration
 from ovos_plugin_manager.templates.tts import TTS
-from ovos_plugin_manager.tts import OVOSTTSFactory
+from ovos_plugin_manager.tts import OVOSTTSFactory, find_tts_plugins
 from sentence_stream import SentenceBoundaryDetector
 from wyoming.audio import AudioStop, wav_to_chunks
 from wyoming.error import Error
@@ -74,6 +74,10 @@ async def main() -> None:
 
     cfg = Configuration().get("tts", {}).get(args.plugin_name, {})
     lang = cfg.get("lang") or Configuration().get("lang")
+    installed = find_tts_plugins()
+    if args.plugin_name not in installed:
+        sys.exit(f"The TTS plugin {args.plugin_name} is not installed. "
+                 f"Installed: {', '.join(sorted(installed)) or 'none'}")
     tts = OVOSTTSFactory.create({"module": args.plugin_name,
                                  args.plugin_name: cfg})
     if tts.audio_ext.lstrip(".") != "wav":

@@ -1,4 +1,11 @@
 # Wyoming protocol
+<!-- agent-hint
+covers: the Wyoming events that the server reads and sends
+source: wyoming_ovos_tts/__main__.py
+generated: no
+verify: grep -v '^verify:' docs/protocol.md | grep -q 'SynthesizeStopped' && grep -q 'SynthesizeStopped' wyoming_ovos_tts/__main__.py
+see: index.md
+-->
 
 The bridge handles both the one-shot and the streaming synthesis flows.
 
@@ -35,11 +42,12 @@ still buffered when `SynthesizeStop` arrives is flushed first.
 
 ## Sentence segmentation
 
-The [`sentence-stream`](https://github.com/rhasspy/sentence-stream) package
-detects sentence boundaries. It is the same segmenter used by upstream
-`wyoming-piper`. It correctly keeps abbreviations (`Dr.`), decimals (`3.14`),
+The [`sentence-stream`](https://github.com/OHF-Voice/sentence-stream) package
+detects sentence boundaries, as in `wyoming-piper`. It correctly keeps abbreviations (`Dr.`), decimals (`3.14`),
 ellipses, quotes, and non-Latin scripts intact, instead of splitting on every
-`.`/`!`/`?`. A boundary is only emitted once the start of the next sentence is
+`.`/`!`/`?`.
+
+A boundary is only emitted once the start of the next sentence is
 seen, so the bridge never speaks a fragment early.
 
 ## Threading and errors

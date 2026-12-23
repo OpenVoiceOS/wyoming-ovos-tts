@@ -111,7 +111,7 @@ async def main() -> None:
         ],
     )
 
-    _LOGGER.info("Ready")
+    _LOGGER.info("Starting on %s", args.uri)
 
     server = AsyncServer.from_uri(args.uri)
 
@@ -131,6 +131,8 @@ async def main() -> None:
         await server.run(make_handler)
     except (KeyboardInterrupt, asyncio.CancelledError):
         pass
+    except OSError as error:
+        sys.exit(f"Cannot listen on {args.uri}: {error.strerror}")
 
 
 class OVOSTTSEventHandler(AsyncEventHandler):

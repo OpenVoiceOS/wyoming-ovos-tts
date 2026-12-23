@@ -22,7 +22,9 @@ sentence.
 These steps add a text-to-speech server to an Assist voice pipeline. You need Python 3.11 or later on
 the computer that runs the server.
 
-1. Install the server and a plugin:
+1. Install `espeak-ng`, for example with `sudo apt install espeak-ng`.
+
+2. Install the server and a plugin:
 
    ```bash
    python3 -m venv ~/wyoming-ovos-tts
@@ -30,20 +32,22 @@ the computer that runs the server.
    pip install --pre "wyoming-ovos-tts>=0.2.1a4" "ovos-tts-plugin-espeakng>=0.1.2a1"
    ```
 
-2. The plugin runs the program `espeak-ng`. Install it first, for example
-   `sudo apt install espeak-ng`.
-
-3. Start the server, and keep it running:
+3. Start the server:
 
    ```bash
    wyoming-ovos-tts --uri tcp://0.0.0.0:7892 --plugin-name ovos-tts-plugin-espeakng
    ```
 
+   The server stops when you close the terminal.
+   [ovos-wyoming-docker](https://github.com/OpenVoiceOS/ovos-wyoming-docker) runs the servers as
+   services that start again by themselves.
+
 4. In Home Assistant, open **Settings > Devices & services > Add integration > Wyoming
    Protocol**. In **Host**, give the address of the computer that runs the server. In **Port**,
    give `7892`.
 
-5. Open **Settings > Voice assistants**, select **Add assistant**, and set:
+5. Open **Settings > Voice assistants**, select **Add assistant**, and set the part below.
+   Use one assistant for the three servers of a voice pipeline.
 
    **Text-to-speech**: `ovos-tts-plugin-espeakng`
 
